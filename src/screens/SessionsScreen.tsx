@@ -24,6 +24,7 @@ import { colors } from '../constants/colors';
 import { getSymbolName } from '../constants/symbolNames';
 import SymbolPickerModal from '../components/SymbolPickerModal';
 import CategoryBadge from '../components/CategoryBadge';
+import RealtimeGainersModal from '../components/RealtimeGainersModal';
 import type { TradingSession, StrategyConfig, User, RecommendSymbol } from '../types';
 import { getTodayRecommendSymbols, recommendStrengthInfo } from '../api/symbolApi';
 
@@ -590,6 +591,7 @@ export default function SessionsScreen() {
   const [filter,     setFilter]     = useState<'all' | 'active' | 'stopped'>('all');
   const [showCreate, setShowCreate] = useState(false);
   const [showRecommend, setShowRecommend] = useState(false);
+  const [showGainers, setShowGainers] = useState(false);
   const [syncingId,  setSyncingId]  = useState<string | null>(null);
   const [capitalTarget, setCapitalTarget] = useState<TradingSession | null>(null);
   const [capitalSubmitting, setCapitalSubmitting] = useState(false);
@@ -887,7 +889,14 @@ export default function SessionsScreen() {
         }
       />
 
-      {/* FAB - 추천세션 받기(외부 뉴스브리핑 연동 토글/전략 설정) / 세션 생성 */}
+      {/* FAB - 실시간급상승(KIS 상승률 순위, 조회 전용) / 추천세션 받기(외부 뉴스브리핑 연동 토글/전략 설정) / 세션 생성 */}
+      <TouchableOpacity
+        style={[styles.fabSecondary, { right: isAdmin ? 84 : 166 }]}
+        onPress={() => setShowGainers(true)}
+        activeOpacity={0.85}
+      >
+        <Text style={styles.fabSecondaryText}>실시간급상승</Text>
+      </TouchableOpacity>
       {!isAdmin && (
         <TouchableOpacity style={styles.fabSecondary} onPress={() => setShowRecommend(true)} activeOpacity={0.85}>
           <Text style={styles.fabSecondaryText}>추천</Text>
@@ -906,6 +915,12 @@ export default function SessionsScreen() {
       <RecommendSessionModal
         visible={showRecommend}
         onClose={() => setShowRecommend(false)}
+        sessions={sessions}
+      />
+
+      <RealtimeGainersModal
+        visible={showGainers}
+        onClose={() => setShowGainers(false)}
         sessions={sessions}
       />
 

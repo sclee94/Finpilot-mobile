@@ -42,6 +42,7 @@ export interface User {
   enableRecommendedSessionsLive?: number;  // 추천세션(외부 뉴스브리핑 연동) 실전 ON/OFF
   enableRecommendedSessionsPaper?: number; // 추천세션 모의 ON/OFF
   recommendedStrategyConfigId?: number;    // 추천세션에 쓸 전략 — 기존 공용 전략 중 지정
+  enableRealtimeGainers?: number;          // 실시간 급상승 종목 보기 ON/OFF (조회 전용)
 }
 
 /**
@@ -155,6 +156,21 @@ export interface BacktestTrade {
   equity: number;
 }
 
+/** 기간 종료 시 청산 안 된 보유분(포트폴리오 백테스트, 강제청산 꺼진 세션의 이월분) — 수익률엔 이 평가손익이 포함됨 */
+export interface OpenPosition {
+  symbol: string;
+  direction: string;
+  entryTime: string;
+  lastTime: string | null; // 평가 기준 시각(마지막 봉), 그날 데이터 없으면 null(진입가로 평가)
+  entryPrice: number;
+  lastPrice: number;
+  shares: number;
+  addCount: number;
+  positionSizePct: number;
+  unrealizedPct: number;
+  unrealizedAmount: number;
+}
+
 export interface BacktestResult {
   id: number;
   userUid: string;
@@ -171,6 +187,7 @@ export interface BacktestResult {
   mddPct: number;
   sharpe: number | null;
   sharpeNote: string | null;
+  openPositions?: string | null; // JSON 문자열(OpenPosition[]) — 기간 종료 시 미청산 보유분, 2026-11-09 이전 결과·없음이면 null
   strategyTitle?: string | null;
   createdAt: string;
   trades?: BacktestTrade[];
@@ -187,6 +204,103 @@ export interface SymbolUniverse {
 }
 
 /** 외부 뉴스브리핑이 보낸 오늘의 추천 종목 (recommend_symbol) — 추천세션 토글과 무관하게 조회 가능 */
+/** 실시간 급상승(기간별 순위) 1건 — 코스피200·코스닥150, 장중 5분 시세 기록으로 서버가 계산(조회 전용) */
+export interface RankingItem {
+  rank:           number;
+  symbol:         string;           // 005930.KS
+  code:           string;
+  name:           string | null;
+  category:       string | null;    // KOSPI200 | KOSDAQ150
+  price:          number | null;
+  todayChangePct: number | null;    // 전일 대비(%)
+  changePct:      number | null;    // 선택한 기간 등락률(%) — 오늘 누적이면 전일 대비와 같음
+  volume:         number | null;    // 기간 거래량
+  tradeValue:     number | null;    // 기간 거래대금(근사, 원)
+  surgePct:       number | null;    // 거래증가율(%) — 지난 거래일 같은 시각(구간) 평균 대비, 기록 없으면 null
+}
+
+export type RankingMetric = 'CHANGE' | 'VOLUME' | 'TRADE_VALUE' | 'SURGE';
+export type RankingPeriod = 0 | 5 | 10 | 15 | 30 | 60;   // 0 = 오늘 누적
+export type RankingMarket = 'ALL' | 'KOSPI200' | 'KOSDAQ150';
+
+export interface RankingResult {
+  date:          string;            // 기록 날짜(장 시작 전·휴장일엔 직전 거래일)
+  fromTime:      string | null;     // 비교 시작 슬롯(오늘 누적이면 null)
+  toTime:        string;            // 마지막 슬롯(HH:mm)
+  period:        RankingPeriod;
+  actualMinutes: number;            // 실제 비교 구간(장 초반엔 선택한 기간보다 짧을 수 있음)
+  shortened:     boolean;
+  metric:        RankingMetric;
+  market:        RankingMarket;
+  historyDays:   number;            // 거래증가율 기준에 쓴 지난 거래일 수
+  items:         RankingItem[];
+}
+
+/** 급상승 추적(백테스트탭) — 5분 급상승 선정 종목이 이후에도 유지됐는지(장중 5분 기록 기반, 조회 전용) */
+export type FollowVolBasis = 'PREV' | 'HIST';   // 거래량 등락률 기준: 직전 5분 대비 | 지난 거래일 같은 구간 평균 대비
+
+export interface FollowHorizon {
+  label:       string;            // "+10분" … "장 마감"
+  time:        string | null;     // 그 시점 슬롯(기록 없으면 null)
+  returnPct:   number | null;     // 선정 시각 가격 대비 수익률(%)
+  priceUp:     boolean | null;
+  vol5:        number | null;     // 그 시점 최근 5분 거래량
+  volVsBase:   number | null;     // 그 시점 5분 거래량 ÷ 선정 직전 평소 5분 거래량(배)
+  volKept:     boolean | null;    // volVsBase ≥ keepMultiple(평소 거래량 없으면 null)
+}
+
+export interface FollowPick {
+  rank:           number;
+  symbol:         string;
+  code:           string;
+  name:           string | null;
+  category:       string | null;
+  price:          number;
+  todayChangePct: number | null;
+  price5Pct:      number | null;  // 선정 시 최근 5분 주가 상승률
+  vol5:           number | null;  // 선정 시 최근 5분 거래량
+  tradeValue5:    number | null;  // 선정 시 최근 5분 거래대금(원)
+  volRatioPct:    number | null;  // 선정 시 거래량 등락률
+  volRank:        number | null;
+  baseVol5:       number | null;  // 평소 5분 거래량(선정 직전 30분 평균)
+  volVsBase:      number | null;  // 선정 시 5분 거래량 ÷ 평소(배)
+  horizons:       FollowHorizon[];
+}
+
+export interface FollowDetail {
+  date:        string;
+  time:        string | null;
+  volBasis:    FollowVolBasis;
+  minTradeValue: number;          // 선정 5분 거래대금 하한(원)
+  keepMultiple:  number;          // 거래량 유지 기준(평소의 몇 배)
+  historyDays: number;
+  times:       string[];          // 그날 선정 가능한 시각
+  dates:       string[];          // 기록 있는 날짜(최근순)
+  picks:       FollowPick[];
+  baseline:    { label: string; avgReturnPct: number | null }[];   // 같은 시각 전 종목 평균 수익률(비교 기준)
+}
+
+export interface FollowSummaryRow {
+  label:                string;
+  samples:              number;
+  avgReturnPct:         number | null;
+  upRatioPct:           number | null;
+  volKeptRatioPct:      number | null;
+  bothKeptRatioPct:     number | null;
+  baselineAvgReturnPct: number | null;
+}
+
+export interface FollowSummary {
+  from:     string;
+  to:       string;
+  volBasis: FollowVolBasis;
+  minTradeValue: number;
+  keepMultiple:  number;
+  days:     number;
+  dates:    string[];
+  buckets:  { bucket: 'ALL' | 'AM' | 'PM'; selections: number; rows: FollowSummaryRow[] }[];
+}
+
 export interface RecommendSymbol {
   symbol:        string;
   symbolName:    string | null;  // symbol_universe 미등록 종목이면 null

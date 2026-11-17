@@ -13,7 +13,8 @@ import { authStorage } from '../utils/auth';
 import { colors } from '../constants/colors';
 import { getSymbolName } from '../constants/symbolNames';
 import SymbolPickerModal from '../components/SymbolPickerModal';
-import type { BacktestResult, BacktestTrade, RecommendSymbol, StrategyConfig } from '../types';
+import FollowThroughModal from '../components/FollowThroughModal';
+import type { BacktestResult, BacktestTrade, OpenPosition, RecommendSymbol, StrategyConfig } from '../types';
 
 const RESULT_LABELS: Record<string, string> = {
   TP_THRESHOLD:    '즉시 익절',
@@ -133,6 +134,16 @@ function parseBuyEvents(t: BacktestTrade): BuyEvent[] {
   }
 }
 
+function parseOpenPositions(r: BacktestResult): OpenPosition[] {
+  if (!r.openPositions) return [];
+  try {
+    const list = JSON.parse(r.openPositions);
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
 // 추가매수가 있던 거래는 매수/추가매수/청산을 각각 별도 카드로 쪼개서 보여준다.
 // 없는 거래는 기존처럼 카드 1개(진입~청산)로 표시.
 function renderTradeCards(t: BacktestTrade, showSymbol: boolean): ReactNode[] {
@@ -210,6 +221,8 @@ function BacktestDetailModal({
   onClose: () => void;
 }) {
   const allTrades: BacktestTrade[] = result.trades ?? [];
+  const openPositions = parseOpenPositions(result);
+  const openPnl = openPositions.reduce((sum, p) => sum + Number(p.unrealizedAmount), 0);
   const [symbolFilter, setSymbolFilter] = useState<string | null>(null);
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc'); // 기본 날짜 내림차순(최신순)
 
@@ -367,6 +380,48 @@ function BacktestDetailModal({
               </View>
             )}
 
+            {/* 기간 종료 시 보유 중(미청산) — 거래 내역엔 청산된 거래만 있어서, 이 평가손익이 수익률에만 들어가고 안 보이던 문제 */}
+            {openPositions.length > 0 && (
+              <View style={detail.symbolSection}>
+                <Text style={detail.tradesTitle}>
+                  기간 종료 시 보유 중 ({openPositions.length}종목 · 평가손익{' '}
+                  <Text style={{ color: openPnl >= 0 ? colors.teal : colors.rose }}>
+                    {openPnl >= 0 ? '+' : ''}{Math.round(openPnl).toLocaleString()}원
+                  </Text>)
+                </Text>
+                <View style={{ marginTop: 8 }}>
+                  {openPositions.map((p, i) => {
+                    const ret = Number(p.unrealizedPct);
+                    const dirLabel = p.direction === 'BULLISH' ? '불타기' : p.direction === 'PULLBACK' ? '눌림목'
+                      : p.direction === 'DAYLOW' ? '당일저점' : p.direction;
+                    return (
+                      <View key={`${p.symbol}-${i}`} style={[detail.tradeRow, detail.tradeRowGrouped]}>
+                        <View style={{ flex: 1 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 3 }}>
+                            <Text style={detail.tradeSymbol} numberOfLines={1}>{symbolNameOnly(p.symbol)}</Text>
+                            <Text style={detail.tradeDir}>{dirLabel}{p.addCount > 0 ? ` (+${p.addCount})` : ''}</Text>
+                            <Text style={[detail.tradeResult, { color: colors.amber }]}>보유 중</Text>
+                          </View>
+                          <Text style={detail.tradeTime}>{p.entryTime} → 평가 {p.lastTime ?? '-'}</Text>
+                          <Text style={detail.tradePrice}>
+                            진입 {Number(p.entryPrice).toLocaleString()} → 평가 {Number(p.lastPrice).toLocaleString()} · {p.shares}주 ·{' '}
+                            {Number(p.unrealizedAmount) >= 0 ? '+' : ''}{Math.round(Number(p.unrealizedAmount)).toLocaleString()}원
+                          </Text>
+                        </View>
+                        <Text style={[detail.tradeRet, { color: ret >= 0 ? colors.teal : colors.rose }]}>
+                          {ret >= 0 ? '+' : ''}{ret.toFixed(3)}%
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+                <Text style={detail.stratNote}>
+                  강제청산이 꺼진 세션은 장 마감에 팔지 않고 다음 날로 넘깁니다. 이 보유분은 마지막 봉 종가로 평가해 전체 수익률에
+                  포함되지만, 아직 청산 전이라 개별 거래·승률에는 없습니다. 전체 수익률 ≈ 청산 손익 + 이 평가손익.
+                </Text>
+              </View>
+            )}
+
             {/* 개별 거래 */}
             {trades.length > 0 && (
               <View style={detail.tradesSection}>
@@ -451,6 +506,7 @@ const PAGE_SIZE = 15;
 
 export default function BacktestScreen() {
   const [results,         setResults]         = useState<BacktestResult[]>([]);
+  const [showFollow,      setShowFollow]      = useState(false);   // 급상승 추적(장중 5분 기록, 조회 전용)
   const [strategies,      setStrategies]      = useState<StrategyConfig[]>([]);
   const [selectedStrategyId, setSelectedStrategyId] = useState<number | null>(null);
   const [runSymbol,       setRunSymbol]       = useState('');
@@ -796,6 +852,12 @@ export default function BacktestScreen() {
         // 내용이 길 때 화면을 넘어 아무것도 스크롤되지 않았음
         ListHeaderComponent={
           <View style={styles.runBox}>
+            {/* 급상승 추적 — 5분 급상승 종목이 이후에도 유지됐는지(장중 5분 기록, 조회 전용) */}
+            <TouchableOpacity style={styles.followBtn} onPress={() => setShowFollow(true)} activeOpacity={0.8}>
+              <Text style={styles.followBtnText}>급상승 추적 보기</Text>
+              <Text style={styles.followBtnSub}>5분 급상승 종목이 10분·30분·1시간 뒤에도 유지됐는지</Text>
+            </TouchableOpacity>
+
             <Text style={styles.runBoxLabel}>실전투자와 동일한 전략 로직으로 최근 60일치 데이터를 검증합니다</Text>
 
             {/* 백테스트 방식: 특정 종목 1개 vs 세션 목록 전체(포트폴리오) vs 카테고리 내 랜덤 20종목 vs 오늘 추천종목 */}
@@ -1036,6 +1098,8 @@ export default function BacktestScreen() {
         onClose={() => setShowStrategyPicker(false)}
         onSelect={(id) => setSelectedStrategyId(id)}
       />
+
+      <FollowThroughModal visible={showFollow} onClose={() => setShowFollow(false)} />
     </View>
   );
 }
@@ -1049,6 +1113,12 @@ const styles = StyleSheet.create({
     margin: -12, marginBottom: 12,   // 리스트 헤더라 list 패딩(12)을 상쇄해 예전처럼 화면 폭 전체를 씀
   },
   runBoxLabel:    { fontSize: 12, color: colors.textDim },
+  followBtn:      {
+    borderWidth: 1, borderColor: colors.amber, backgroundColor: colors.amberDim, borderRadius: 12,
+    paddingVertical: 10, paddingHorizontal: 14, marginBottom: 12,
+  },
+  followBtnText:  { fontSize: 14, fontWeight: '700', color: colors.amber },
+  followBtnSub:   { fontSize: 11, color: colors.textDim, marginTop: 2 },
   noStrategyText: { fontSize: 13, color: colors.textDim, textAlign: 'center', paddingVertical: 4 },
   recommendDesc:  { fontSize: 12, color: colors.textDim, lineHeight: 17 },
   recommendListText: { fontSize: 13, color: colors.teal, lineHeight: 18, paddingVertical: 2 },
