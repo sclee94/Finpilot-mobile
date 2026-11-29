@@ -25,6 +25,7 @@ import { getSymbolName } from '../constants/symbolNames';
 import SymbolPickerModal from '../components/SymbolPickerModal';
 import CategoryBadge from '../components/CategoryBadge';
 import RealtimeGainersModal from '../components/RealtimeGainersModal';
+import PremarketSection from '../components/PremarketSection';
 import type { TradingSession, StrategyConfig, User, RecommendSymbol } from '../types';
 import { getTodayRecommendSymbols, recommendStrengthInfo } from '../api/symbolApi';
 
@@ -486,14 +487,14 @@ function RecommendSessionModal({
           </View>
 
           {/* 하락 예상 종목 — 추천세션은 만들지 않고, 오늘 하루 모든 세션에서 신규매수·추가매수를 막는다.
-              보유 중이면 매도는 기존 익절/손절 규칙 그대로(강제 매도 아님). */}
+              전날부터 보유 중이면 09:00 시가에 매도(2026-11-26 변경). */}
           {downRecommendSymbols.length > 0 && (
             <View style={[recommend.todayBox, { borderColor: colors.rose }]}>
               <Text style={recommend.todayTitle}>
                 하락 예상 종목
                 <Text style={{ color: colors.rose, fontSize: 12 }}>  {downRecommendSymbols.length}개</Text>
               </Text>
-              <Text style={[modal.hint, { marginBottom: 8 }]}>오늘은 이 종목들의 신규 매수와 추가 매수를 모든 세션에서 하지 않습니다. 보유 중인 종목의 매도는 평소 규칙대로 진행됩니다.</Text>
+              <Text style={[modal.hint, { marginBottom: 8 }]}>오늘은 이 종목들의 신규 매수와 추가 매수를 모든 세션에서 하지 않습니다. 전날부터 보유 중인 종목은 09:00 시가에 매도합니다.</Text>
               {downRecommendSymbols.map((r) => (
                 <View key={r.symbol} style={recommend.todayRow}>
                   <Text style={recommend.todayName} numberOfLines={1}>{r.symbolName ?? getSymbolName(r.symbol)}</Text>
@@ -552,6 +553,10 @@ function RecommendSessionModal({
           <TouchableOpacity style={[modal.submitBtn, { marginTop: 20 }]} onPress={handleSave} disabled={saving} activeOpacity={0.8}>
             {saving ? <ActivityIndicator color={colors.bg} /> : <Text style={modal.submitText}>추천세션 설정 저장</Text>}
           </TouchableOpacity>
+
+          {/* 장전 시간외 매수(2026-11-27) — 중·강·매우강 상승 추천을 전일 종가로 사서 시가에 매도(실전 전용, 저장 버튼 별도) */}
+          <PremarketSection visible={visible} />
+          <View style={{ height: 32 }} />
         </ScrollView>
       </View>
     </Modal>

@@ -361,3 +361,51 @@ export interface ScreenerResult {
   skippedNoDataCount: number;
   recommendations: ScreenerRecommendation[];
 }
+
+/** 장전 시간외 예약 매수 설정(2026-11-27) — 행이 없으면 서버가 꺼짐 + 기본 비율(10/15/20)로 응답 */
+export interface PremarketConfig {
+  enabled:         number;   // 1=켬
+  ratioMedium:     number;   // 중: 종목당 주문가능현금 대비 %
+  ratioStrong:     number;   // 강
+  ratioVeryStrong: number;   // 매우강
+  hasLiveKey?:     boolean;  // 실전 KIS 키·계좌 등록 여부(켜기 가능 여부)
+}
+
+/** 장전 시간외 예약 매수 1건 — 전일 종가로 사서 시가에 판다. price1000/priceClose는 "들고 갔다면" 가상 기록 */
+/** 거래일 추천 회차 요약(2026-11-29) — GET /premarket/rounds */
+export interface PremarketRoundSymbol {
+  symbol:  string;
+  summary: string;   // 예: "21시·02시(매우강) 추천 (2회) · 07시 금지"
+  count:   number;
+  latest:  { direction: 'UP' | 'DOWN'; strength: string };
+  history: { round: string; briefingAt: string; direction: string; strength: string | null }[];
+}
+export interface PremarketRounds {
+  tradeDate: string;
+  symbols:   PremarketRoundSymbol[];
+}
+
+export interface PremarketOrder {
+  id:             number;
+  tradeDate:      string;
+  symbol:         string;
+  symbolName:     string | null;
+  strength:       'MEDIUM' | 'STRONG' | 'VERY_STRONG';
+  ratioPct:       number;
+  orderableCash:  number | null;
+  prevClose:      number | null;  // 매수가(전일 종가)
+  orderQty:       number;
+  orderMethod:    'RESV' | 'LIVE' | null;
+  kisOrderNo?:    string | null;  // 실제 주문번호(예약주문은 08:21 확인 때 채움)
+  cycleNo?:       number;         // 재예약 회차(취소 후 다시 예약하면 +1, 2026-11-29)
+  leg?:           number;         // 1 기본 예약 / 2 추가 예약(재점검 결과 매우강)
+  roundLabel?:    string | null;  // 이 예약을 만든 회차(EVENING / 02 / 07)
+  ordTmd?:        string | null;  // 본주문 전환 후 주문시각(HHMMSS)
+  status:         string;
+  filledQty:      number;
+  sellPrice:      number | null;  // 실제 매도가(시가)
+  openPrice:      number | null;
+  price1000:      number | null;
+  priceClose:     number | null;
+  note:           string | null;
+}
