@@ -3,7 +3,8 @@ import { apiClient } from './apiClient';
 
 /** 브리핑 카테고리 — 서버 briefing_post.category 값과 동일 */
 export const BRIEFING_CATEGORIES = [
-  // 하루 흐름 순서: 저녁(전날) → 새벽(02시, 2026-11-29 추가) → 아침 → 장마감후
+  // 하루 흐름 순서: 초저녁(전날 18시) → 저녁(전날 22시) → 새벽(02시) → 아침 → 장마감후
+  { value: 'EARLY_EVENING', label: '초저녁' },
   { value: 'EVENING',     label: '저녁' },
   { value: 'DAWN',        label: '새벽' },
   { value: 'MORNING',     label: '아침' },

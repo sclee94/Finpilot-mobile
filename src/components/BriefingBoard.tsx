@@ -13,6 +13,7 @@ export const BRIEFING_CATEGORY_COLOR: Record<string, { fg: string; bg: string }>
   MORNING:     { fg: colors.amber,  bg: colors.amberDim },
   EVENING:     { fg: colors.indigo, bg: colors.indigoDim },
   DAWN:        { fg: colors.sky,    bg: colors.skyDim },
+  EARLY_EVENING: { fg: colors.rose, bg: colors.roseDim },
   AFTER_CLOSE: { fg: colors.teal,   bg: colors.tealDim },
 };
 

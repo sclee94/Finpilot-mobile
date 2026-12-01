@@ -82,6 +82,7 @@ export function getScreenFromNotification(
     case 'trade':
       return { screen: 'Trade' };
     case 'session':
+    case 'premarket':   // 장전 예약 매수 알림(2026-12-01) — 설정·기록은 세션 화면의 추천세션 아래
       return { screen: 'Sessions' };
     case 'backtest':
       return { screen: 'Backtest' };

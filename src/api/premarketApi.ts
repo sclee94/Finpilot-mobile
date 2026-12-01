@@ -17,7 +17,7 @@ export const getPremarketRounds = (date?: string) =>
 
 /** 회차 라벨 → 화면 표시 */
 export const roundName = (label?: string | null) =>
-  !label ? '' : label === 'EVENING' ? '전날 저녁' : /^\d{1,2}$/.test(label) ? `${label}시` : label;
+  !label ? '' : label === 'EVENING' ? '전날 저녁' : label === '18' ? '초저녁' : /^\d{1,2}$/.test(label) ? `${label}시` : label;
 
 /** 상태 코드 → 화면 표시 */
 export const PREMARKET_STATUS_LABEL: Record<string, string> = {
